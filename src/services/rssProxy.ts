@@ -22,22 +22,16 @@ export class FeedFetchError extends Error {
   }
 }
 
-export function getWorkerBaseUrl(): string {
-  const configured = import.meta.env.VITE_WORKER_URL as string | undefined
-  if (configured) return configured.replace(/\/+$/, '')
-  if (import.meta.env.DEV) return 'http://localhost:8787'
-  return ''
-}
-
+/** 前端与 Worker 同源部署，所有 API 都使用相对路径。 */
 export async function health(): Promise<{ ok: boolean }> {
-  const res = await fetch(`${getWorkerBaseUrl()}/api/rss/health`)
+  const res = await fetch('/api/rss/health')
   if (!res.ok) throw new FeedFetchError('FETCH_FAILED')
   return (await res.json()) as { ok: boolean }
 }
 
 /** 浏览器只与自己的 Worker 通信；Worker 负责校验目标地址并抓取公开订阅。 */
 export async function fetchFeed(url: string, signal?: AbortSignal): Promise<FetchFeedResult> {
-  const endpoint = `${getWorkerBaseUrl()}/api/rss/fetch?url=${encodeURIComponent(url)}`
+  const endpoint = `/api/rss/fetch?url=${encodeURIComponent(url)}`
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 25_000)
   if (signal) {
@@ -71,7 +65,7 @@ export async function fetchFeed(url: string, signal?: AbortSignal): Promise<Fetc
 
 /** 输入网站地址，由 Worker 解析页面中的 RSS / Atom / JSON Feed 链接。 */
 export async function discoverFeeds(url: string, signal?: AbortSignal): Promise<FeedCandidate[]> {
-  const endpoint = `${getWorkerBaseUrl()}/api/rss/discover?url=${encodeURIComponent(url)}`
+  const endpoint = `/api/rss/discover?url=${encodeURIComponent(url)}`
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 20_000)
   if (signal) {

@@ -1,17 +1,19 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import SidebarNav from '@/components/SidebarNav.vue'
 import { db } from '@/database/db'
 import { useFeedStore } from '@/stores/feeds'
 import { useCategoryStore } from '@/stores/categories'
+import { useUiStore } from '@/stores/ui'
 import type { Feed } from '@/types'
 
 const router = createRouter({
   history: createMemoryHistory(),
   routes: [
     { path: '/', component: { template: '<div />' } },
+    { path: '/settings', component: { template: '<div />' } },
     { path: '/feed/:id', component: { template: '<div />' } },
     { path: '/category/:id', component: { template: '<div />' } },
   ],
@@ -71,6 +73,24 @@ describe('侧栏订阅管理', () => {
     await move!.trigger('click')
     expect((await db.feeds.get('a'))?.categoryId).toBe('dev')
     expect(wrapper.text()).toContain('已选 0 / 2')
+  })
+
+  it('设置弹框关闭后可再次点击打开', async () => {
+    const wrapper = await mountSidebar()
+    const ui = useUiStore()
+    const clickSettings = async (): Promise<void> => {
+      await wrapper.findAll('button').find((button) => button.text().trim() === '设置')!.trigger('click')
+      await flushPromises()
+    }
+
+    await clickSettings()
+    expect(ui.activeModal).toBe('settings')
+
+    ui.closeModal()
+    expect(ui.activeModal).toBeNull()
+
+    await clickSettings()
+    expect(ui.activeModal).toBe('settings')
   })
 
   it('批量删除会二次确认并清理订阅', async () => {

@@ -7,8 +7,9 @@ worker/.wrangler/
 .env
 .env.*
 !.env.example
-.dev.vars
-worker/.dev.vars
+.dev.vars*
+.wrangler/
+worker/.dev.vars*
 *.log
 .DS_Store
 .idea/

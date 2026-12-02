@@ -1,182 +1,165 @@
-# Feed Hub 部署文档
+# Feed Hub 统一部署文档
 
-目标：前端部署到 Cloudflare Pages（`https://feed.nastu.net`），RSS 代理部署到 Cloudflare Workers，
-Worker 只接管 `feed.nastu.net/api/rss/*`，不影响 Pages 的其他页面。
+Feed Hub 采用 **Cloudflare Workers Static Assets 一体化架构**：
+
+- 只有一个 GitHub 仓库：`feed-hub`
+- 只有一个 Cloudflare Worker 项目：`feed-hub`
+- 只有一个部署命令：`npm run deploy`
+- 只有一个正式域名：`https://feed.nastu.net`
+- **不使用 Cloudflare Pages，不部署独立 Worker 域名，不配置 Worker Routes**
+
+Vite 构建出 `dist/client/`（静态资源）和 `dist/worker/`（Worker + 输出用 `wrangler.json`）。
+Cloudflare Vite Plugin 会自动把静态资源目录写入部署配置；`wrangler deploy` 直接使用该输出。
 
 ---
 
-## 1. GitHub 仓库初始化
+## 1. GitHub 仓库
 
 ```bash
 cd feed-hub
 git init
 git add .
-git commit -m "feat: Feed Hub v1.0"
+git commit -m "feat: Feed Hub unified Workers deployment"
 git remote add origin git@github.com:<你的账号>/feed-hub.git
 git branch -M main
 git push -u origin main
 ```
 
-仓库为公开或私有均可，Pages 都能连接。注意 `.dev.vars`、`.env` 已在 `.gitignore` 中，不会被提交。
+`.dev.vars*`、`.wrangler/`、`node_modules/`、`dist/` 已在 `.gitignore` 中，不会被提交。
 
-## 2. 本地环境配置
+## 2. 本地环境
 
 - Node.js ≥ 20（推荐 22 LTS）
-- pnpm ≥ 9
-- Cloudflare 账号，并安装 CLI：`pnpm add -g wrangler` 或使用项目内的 `pnpm --dir worker exec wrangler`
-- 登录：`wrangler login`
+- pnpm ≥ 9（也可使用 npm，`npm run ...` 脚本均可执行）
+- Cloudflare 账号，登录：`npx wrangler login`
 
 ## 3. 安装依赖
 
 ```bash
 pnpm install
-cd worker && pnpm install && cd ..
 ```
 
-## 4. 启动开发环境
+根目录已包含 `@cloudflare/vite-plugin`、`wrangler` 与 `@cloudflare/workers-types`。
+Worker 子目录仅保留测试与类型检查脚本，**没有独立部署配置**。
+
+## 4. 本地开发
 
 ```bash
-# 终端 1：Worker，监听 http://localhost:8787
-pnpm worker:dev
-
-# 终端 2：前端，监听 http://localhost:5173
-cp .env.example .env   # 可选，默认已指向本地 Worker
-pnpm dev
+npm run dev
 ```
 
-本地验证：
+打开 <http://localhost:5173>。同一端口同时提供前端和 API：
 
 ```bash
-curl http://localhost:8787/api/rss/health
+curl http://localhost:5173/api/rss/health
+curl http://localhost:5173/feeds      # 返回 SPA 的 index.html
+```
+
+`npm run dev` 会自动从 `.dev.vars.example` 生成本地 `.dev.vars`，其中 `RSS_DNS_CHECK = "false"`，
+用于解决本机无法访问 `cloudflare-dns.com` 时添加订阅报 `DNS_CHECK_FAILED` 的问题。
+该项**仅用于本地开发**，生产环境保持 `wrangler.jsonc` 中的 `true`；修改本地变量后需要重启开发服务器。
+
+## 5. 构建与预览
+
+```bash
+npm run build
+npm run preview
+```
+
+构建产物：
+
+```
+dist/client/              静态资源（由 Workers Static Assets 提供）
+dist/worker/index.js      Worker 产物
+dist/worker/wrangler.json 输出用部署配置（自动生成）
+```
+
+`npm run preview` 在 Workers runtime 中运行构建产物，行为与线上一致。
+
+验证基线：前端 55 项测试、Worker 24 项测试、类型检查与生产构建全部通过。
+
+## 6. 部署
+
+```bash
+npm run deploy
+```
+
+该命令依次执行：
+
+1. `vue-tsc --noEmit` 类型检查
+2. `vite build` 构建前端静态资源与 Worker
+3. 生成 `dist/worker/wrangler.json`（包含 `assets.directory`）
+4. `wrangler deploy` 上传 Worker 与静态资源
+5. 部署到 Cloudflare 项目 `feed-hub`
+
+部署日志应显示类似：
+
+```
+Using redirected Wrangler configuration: dist/worker/wrangler.json
+Read N files from the assets directory .../dist/client
+```
+
+若首次部署提示未登录，先执行 `npx wrangler login`。
+
+## 7. 绑定正式域名
+
+在 Cloudflare Dashboard：
+
+1. **Workers & Pages** → `feed-hub` → **Settings** → **Domains & Routes** → **Custom Domains**
+2. 添加 `feed.nastu.net`，按提示完成 DNS 验证
+3. **不要**添加 Workers Routes；静态资源与 API 已由同一个 Worker 处理
+4. **不要**创建 Cloudflare Pages 项目
+
+## 8. 验证
+
+```bash
+curl https://feed.nastu.net/                       # 前端首页 HTML
+curl https://feed.nastu.net/feeds                  # SPA 回退，仍返回首页 HTML
+curl https://feed.nastu.net/api/rss/health         # {"ok":true,...}
 curl --get --data-urlencode 'url=https://hnrss.org/frontpage' \
-  http://localhost:8787/api/rss/fetch
-curl --get --data-urlencode 'url=https://www.jsonfeed.org/feed.json' \
-  http://localhost:8787/api/rss/fetch
-curl --get --data-urlencode 'url=https://blog.cloudflare.com/' \
-  http://localhost:8787/api/rss/discover
+  https://feed.nastu.net/api/rss/fetch
 ```
 
-如果本机不能访问 `cloudflare-dns.com`，DoH 校验会返回 `DNS_CHECK_FAILED`。仅本地可复制
-`worker/.dev.vars.example` 为 `worker/.dev.vars`，设置 `RSS_DNS_CHECK = "false"`；**生产环境不要关闭**。
+静态资源请求（例如 `/assets/index-*.js`）由 Static Assets 直接返回，不会执行 Worker 逻辑。
 
-## 5. 构建与测试
+## 9. 路由规则说明
 
-```bash
-pnpm typecheck        # 前端类型检查
-pnpm test             # 前端测试
-pnpm build            # 生成 dist/
+`wrangler.jsonc` 中的关键配置：
 
-pnpm worker:typecheck # Worker 类型检查
-pnpm worker:test      # Worker 安全与解析测试
+```jsonc
+{
+  "main": "./worker/src/index.ts",
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  }
+}
 ```
 
-当前基线：前端 47 项测试通过，Worker 24 项测试通过，`pnpm build` 成功。
+- 静态文件命中时优先由 Static Assets 返回
+- `/api/*` 强制先经过 Worker，不会被 SPA 回退覆盖
+- 其他未命中静态文件的页面路径回退到根 `index.html`，保证 Vue Router 可直接访问 `/feeds`、`/favorites`、`/settings`
 
-IndexedDB schema 当前为 v4：新增订阅手动排序与 `feedSortOrder` 设置，并清理历史数据中未使用的 favicon 地址。升级由 Dexie 在浏览器端自动完成，旧订阅按创建时间赋初始顺序，已读/收藏/文章缓存不受影响。
+前端 API 客户端（`src/services/rssProxy.ts`）只使用相对路径：
+`/api/rss/health`、`/api/rss/fetch`、`/api/rss/discover`。不存在 `VITE_WORKER_URL` 之类的独立域名配置。
 
-## 6. 部署 Cloudflare Pages
-
-1. Cloudflare Dashboard → **Workers & Pages** → **Create** → **Pages** → **Connect to Git**。
-2. 选择 `feed-hub` 仓库，分支 `main`。
-3. 构建配置：
-   - Framework preset：`Vue`
-   - Build command：`pnpm build`
-   - Build output directory：`dist`
-   - Root directory：若仓库根目录就是 `feed-hub`，留空
-   - Node version：22（在 Pages 环境变量中设置 `NODE_VERSION = 22`）
-4. 环境变量：生产环境 **无需** 设置 `VITE_WORKER_URL`，前端会通过同域 `/api/rss/*` 访问 Worker。
-   如果 Worker 使用独立域名，则设置 `VITE_WORKER_URL = https://<worker-domain>`。
-5. `public/` 下的 `manifest.webmanifest`、`sw.js` 与图标会随 `dist/` 一起发布；PWA 注册仅在生产构建生效，
-   且需要 HTTPS（Cloudflare Pages 默认满足）。
-6. 保存并部署，记录 Pages 预览地址用于验证。
-
-## 7. 部署 Cloudflare Worker
-
-```bash
-cd worker
-wrangler deploy
-```
-
-`wrangler.toml` 中的默认变量：
-
-| 变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `ALLOWED_ORIGIN` | `*` | CORS 允许来源；如需收紧可设为 Pages 域名 |
-| `RSS_TIMEOUT_MS` | `12000` | 上游请求超时（毫秒） |
-| `RSS_MAX_BYTES` | `2097152` | 单个订阅响应上限（2 MiB） |
-| `RSS_MAX_ITEMS` | `100` | 单次返回文章数上限 |
-| `RSS_RATE_LIMIT` | `30` | 每个 IP 每分钟请求次数 |
-| `RSS_DNS_CHECK` | `true` | 通过 Cloudflare DoH 校验域名解析结果 |
-
-部署后验证：
-
-```bash
-curl https://<worker-domain>/api/rss/health
-```
-
-## 8. 绑定域名与路由
-
-1. Pages → `feed-hub` 项目 → **Custom domains** → 添加 `feed.nastu.net`，按提示配置 DNS。
-2. Workers & Pages → `feed-hub-rss-proxy` → **Settings** → **Routes** → **Add route**：
-   - Zone：`nastu.net`
-   - Route：`feed.nastu.net/api/rss/*`
-3. **不要**添加 `feed.nastu.net/*`，否则 Worker 会覆盖 Pages 页面。
-4. 验证：
-
-```bash
-curl https://feed.nastu.net/                       # 应返回前端首页 HTML
-curl https://feed.nastu.net/api/rss/health         # 应返回 {"ok":true,...}
-curl --get --data-urlencode 'url=https://hnrss.org/frontpage' \
-  https://feed.nastu.net/api/rss/fetch            # 应返回规范化 JSON
-curl --get --data-urlencode 'url=https://www.jsonfeed.org/feed.json' \
-  https://feed.nastu.net/api/rss/fetch            # format/sourceType 均为 json
-```
-
-## 9. AI 助手配置（可选）
-
-AI 功能默认关闭，Feed Hub 不内置也不转发任何 AI 服务请求。若需使用：
-
-1. 打开「设置 → AI 阅读助手」并启用。
-2. 填写兼容 OpenAI Chat Completions 的端点，例如自有服务或本地 Ollama：
-   `http://localhost:11434/v1/chat/completions`（浏览器所在机器需能访问）。
-3. 填写模型名（如 `gpt-4o-mini`、`llama3`）与可选 API Key。
-4. 打开文章，点击阅读区顶部的星芒图标即可生成摘要、翻译、主题或提问。
-
-端点与密钥仅保存在当前浏览器的 IndexedDB；结果缓存也在本地，可在设置中清除。
-生产环境的 HTTPS 页面请求本地 `http://localhost` 端点在多数浏览器中属于安全上下文，若被浏览器拦截请改用可被 HTTPS 访问的自有端点。
-
-## 10. 常见问题排查
+## 10. 常见问题
 
 | 现象 | 原因与处理 |
 | --- | --- |
-| 前端提示「无法连接代理服务」 | 开发时 Worker 未启动或端口不是 8787；生产时检查路由 `feed.nastu.net/api/rss/*` 是否生效，`VITE_WORKER_URL` 是否误设 |
-| Worker 返回 `DNS_CHECK_FAILED` | 本地网络无法访问 `cloudflare-dns.com`；本地可关闭 `RSS_DNS_CHECK`（见第 4 节），生产环境请保持开启 |
-| Worker 返回 `UNSAFE_URL` | 目标为内网地址、云元数据地址、非标准端口或解析到私有 IP；这是预期的 SSRF 防护 |
-| Worker 返回 `RATE_LIMITED` | 单 IP 每分钟超过 30 次；稍后再试或提高 `RSS_RATE_LIMIT` |
-| 订阅报「无法识别 RSS / Atom 格式」 | 目标地址返回 HTML 页面、登录页或错误页；确认使用真正的 feed 地址 |
-| Atom 订阅报「XML 解析失败」 | 若正文转义实体数量很大，确认 Worker 已部署包含 `processEntities` 配置的版本 |
-| 刷新后数据丢失 | 浏览器禁用了第三方/站点存储，或无痕模式；检查 IndexedDB 权限 |
-| 文章正文出现脚本 | 不会发生：Worker 返回原始 HTML，前端 `sanitizeHtml` 消毒后才允许渲染；若发现异常请提交 issue |
-| OPML 导入失败 | 检查文件是否为 OPML 2.0；重复地址会自动跳过；单个源抓取失败会列出原因，其余源继续导入 |
-| 搜索没有结果 | 多关键词默认是 AND；可用引号包裹短语；检查是否设置了排除关键词 |
-| 网站检测不到订阅 | 部分网站用 JS 动态加载链接且没有 `<link rel="alternate">`；可改用「发现订阅」目录或手动填写 feed 地址 |
-| PWA 无法安装 | 需要 HTTPS 与有效 manifest；本地开发模式不注册 Service Worker（避免缓存热更新） |
-| AI 面板提示未配置 | 到设置中启用并填写端点/模型；未启用时仅「提取正文」可用，不会发起任何网络请求 |
+| 本地启动报 compatibility date 不受支持 | 调整 `wrangler.jsonc` 的 `compatibility_date` 为当前 Wrangler/Workerd 支持的日期 |
+| `/api/rss/fetch` 返回 `DNS_CHECK_FAILED` | 本地网络无法访问 `cloudflare-dns.com`；本地用 `.dev.vars` 关闭校验，生产保持开启 |
+| `/feeds` 直接访问 404 | 确认 `wrangler.jsonc` 中 `not_found_handling` 为 `single-page-application` |
+| `/api/rss/health` 返回 HTML | 确认 `run_worker_first` 包含 `/api/*`，且前端请求使用相对路径 |
+| 部署后页面资源 404 | 确认通过 `npm run deploy` 构建，不要手动只部署 `dist/client` |
+| Worker 返回 `UNSAFE_URL` | 目标为内网/元数据地址或解析到私有 IP，属于预期 SSRF 防护 |
+| AI 功能不可用 | AI 默认关闭且需自填端点，详见 README；服务器不代理 AI 请求 |
 
 ---
 
 ## 安全说明
 
-Worker 是公开的代理服务，所有目标地址都在服务端校验，不能只依赖前端检查：
-
-- 仅 HTTP / HTTPS，禁止用户名密码、非 80/443 端口
-- 禁止 localhost、`.local`、`.internal`、保留域名与 Cloudflare Workers 内部域名
-- 禁止 IPv4 私有 / 回环 / 链路本地 / 元数据 / 组播网段与 IPv6 私有地址
-- 通过 Cloudflare DoH 解析域名，解析到内网地址时拒绝
-- 重定向手动处理，每一跳重新执行全部校验，最多 3 跳
+- 仅 HTTP/HTTPS，禁止内网 IPv4/IPv6、localhost、云元数据与非标准端口
+- 通过 Cloudflare DoH 校验域名解析结果，重定向逐跳重新校验（最多 3 跳）
 - 12 秒超时、2 MiB 响应上限、按 IP 每分钟 30 次限流
-- `/api/rss/discover` 发现的每一条候选链接同样做 URL 校验后再返回给浏览器
-
-限流状态保存在 Worker isolate 内存中，属于尽力而为的防护；如需跨 isolate 严格限流，可替换为 KV 或 Durable Object，但当前版本保持零额外服务。
-
-AI 助手的端点与密钥不会经过 Feed Hub 的 Worker：浏览器在用户主动触发时直连用户配置的服务端点。
+- 用户订阅、阅读状态、搜索历史与 AI 密钥只存浏览器 IndexedDB，服务器不保存个人数据

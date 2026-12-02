@@ -6,13 +6,13 @@
   "description": "Your feeds, one simple place. A lightweight, privacy-first multi-source feed reader.",
   "license": "MIT",
   "scripts": {
-    "dev": "vite",
+    "dev": "node -e \"const f=require('fs');if(!f.existsSync('.dev.vars'))f.copyFileSync('.dev.vars.example','.dev.vars')\" && vite",
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
+    "deploy": "npm run build && wrangler deploy",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "worker:dev": "npm --prefix worker run dev",
     "worker:test": "npm --prefix worker run test",
     "worker:typecheck": "npm --prefix worker run typecheck"
   },
@@ -25,6 +25,8 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^1.70.2",
+    "@cloudflare/workers-types": "^5.20261129.1",
     "@types/node": "^22.10.2",
     "@vitejs/plugin-vue": "^5.2.1",
     "@vue/test-utils": "^2.4.6",
@@ -36,7 +38,8 @@
     "typescript": "~5.7.3",
     "vite": "^6.0.7",
     "vitest": "^2.1.8",
-    "vue-tsc": "^2.2.0"
+    "vue-tsc": "^2.2.0",
+    "wrangler": "^4.169.1"
   },
   "engines": {
     "node": ">=20"

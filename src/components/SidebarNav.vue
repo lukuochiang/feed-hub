@@ -2,16 +2,14 @@
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  ArrowDown, ArrowUp, CheckCheck, ChevronDown, ChevronRight, Clock3, Compass,
-  Download, FileUp, Inbox, ListChecks, Plus, Rss, Search, Settings, Settings2,
-  Star, Trash2, X,
+  ArrowDown, ArrowUp, CheckCheck, ChevronDown, ChevronRight, Clock3, Inbox,
+  ListChecks, Plus, Rss, Search, Settings, Settings2, Star, Trash2, X,
 } from 'lucide-vue-next'
 import { useFeedStore } from '@/stores/feeds'
 import { useArticleStore } from '@/stores/articles'
 import { useCategoryStore } from '@/stores/categories'
 import { useSettingsStore } from '@/stores/settings'
 import { useUiStore } from '@/stores/ui'
-import { downloadOpml } from '@/services/opml'
 import { unreadCount } from '@/utils/articles'
 
 const route = useRoute()
@@ -38,17 +36,23 @@ const navItems = computed(() => [
   { name: 'all', label: '全部文章', icon: Inbox, to: '/', count: articleStore.articles.length },
   { name: 'unread', label: '未读文章', icon: Rss, to: '/unread', count: totalUnread.value },
   { name: 'read', label: '已读文章', icon: CheckCheck, to: '/read', count: readCount.value },
-  { name: 'starred', label: '已收藏', icon: Star, to: '/starred', count: starredCount.value },
+  { name: 'favorites', label: '已收藏', icon: Star, to: '/favorites', count: starredCount.value },
   { name: 'recent', label: '最近阅读', icon: Clock3, to: '/recent', count: recentCount.value },
 ])
 
 function active(name: string): boolean {
-  return route.name === name || (name === 'all' && !['unread', 'read', 'starred', 'recent', 'feed', 'category'].includes(String(route.name)))
+  return route.name === name
+    || (name === 'all' && !['unread', 'read', 'favorites', 'recent', 'feeds', 'settings', 'feed', 'category'].includes(String(route.name)))
 }
 
 function go(path: string): void {
   void router.push(path)
   ui.sidebarOpen = false
+}
+
+function openSettings(): void {
+  ui.openModal('settings')
+  if (route.name !== 'settings') void router.push('/settings')
 }
 
 function feedsOf(categoryId: string | null) {
@@ -269,11 +273,8 @@ async function batchDelete(): Promise<void> {
     </div>
 
     <div class="space-y-0.5 border-t border-surface-border p-2 dark:border-white/10">
-      <button class="btn-ghost w-full justify-start" @click="ui.openModal('add-feed')"><Plus class="h-4 w-4" />添加订阅</button>
-      <button class="btn-ghost w-full justify-start" @click="ui.openModal('discover')"><Compass class="h-4 w-4" />发现订阅</button>
-      <button class="btn-ghost w-full justify-start" @click="ui.openModal('import-opml')"><FileUp class="h-4 w-4" />OPML 导入</button>
-      <button class="btn-ghost w-full justify-start" @click="downloadOpml(feedStore.feeds, categoryStore.categories)"><Download class="h-4 w-4" />OPML 导出</button>
-      <button class="btn-ghost w-full justify-start" @click="ui.openModal('settings')"><Settings class="h-4 w-4" />设置</button>
+      <button class="btn-ghost w-full justify-start" @click="go('/feeds')"><ListChecks class="h-4 w-4" />订阅管理</button>
+      <button class="btn-ghost w-full justify-start" @click="openSettings"><Settings class="h-4 w-4" />设置</button>
       <p class="px-2.5 pb-1 pt-2 text-[11px] text-ink-faint">{{ feedStore.feeds.length }} 个订阅 · {{ totalUnread }} 篇未读</p>
     </div>
   </aside>

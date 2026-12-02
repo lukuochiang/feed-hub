@@ -50,7 +50,7 @@ export default {
     if (url.pathname === '/api/rss/health') {
       return json({
         ok: true,
-        service: 'feed-hub-rss-proxy',
+        service: 'feed-hub',
         version: '2.0.0',
         capabilities: ['fetch', 'discover', 'rss2', 'rss1', 'atom', 'json', 'github', 'youtube'],
         time: new Date().toISOString(),

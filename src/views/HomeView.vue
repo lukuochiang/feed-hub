@@ -144,11 +144,17 @@ function openAiSettings(): void {
 onMounted(async () => {
   await Promise.all([categoryStore.load(), feedStore.load(), articleStore.load()])
   setupAutoRefresh()
+  if (route.name === 'settings') ui.openModal('settings')
   if (route.name === 'all' && settingsStore.settings.defaultView !== 'all') {
-    await router.replace(`/${settingsStore.settings.defaultView}`)
+    const view = settingsStore.settings.defaultView
+    await router.replace(view === 'starred' ? '/favorites' : `/${view}`)
   }
 })
 
+watch(() => route.name, (name) => {
+  if (name === 'settings') ui.openModal('settings')
+  else if (ui.activeModal === 'settings') ui.closeModal()
+})
 watch(() => settingsStore.settings.refreshInterval, setupAutoRefresh)
 onUnmounted(() => {
   if (refreshTimer) clearInterval(refreshTimer)

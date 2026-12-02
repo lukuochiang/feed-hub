@@ -5,8 +5,6 @@
   "type": "module",
   "description": "Privacy-friendly RSS/Atom fetch proxy for Feed Hub with SSRF protection.",
   "scripts": {
-    "dev": "wrangler dev --port 8787",
-    "deploy": "wrangler deploy",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
