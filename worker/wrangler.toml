@@ -1,0 +1,17 @@
+name = "feed-hub-rss-proxy"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# 只处理 /api/rss/* 路由，不要在此配置通配路由覆盖 Pages 页面。
+# 部署后在 Cloudflare Dashboard 的 Worker Routes 中添加：feed.nastu.net/api/rss/*
+
+[vars]
+ALLOWED_ORIGIN = "*"
+RSS_TIMEOUT_MS = "12000"
+RSS_MAX_BYTES = "2097152"
+RSS_MAX_ITEMS = "100"
+RSS_RATE_LIMIT = "30"
+RSS_DNS_CHECK = "true"
+
+[observability]
+enabled = true

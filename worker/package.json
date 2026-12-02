@@ -1,0 +1,22 @@
+{
+  "name": "feed-hub-worker",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Privacy-friendly RSS/Atom fetch proxy for Feed Hub with SSRF protection.",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^4.5.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250110.0",
+    "typescript": "~5.7.3",
+    "vitest": "^2.1.9",
+    "wrangler": "^4.0.0"
+  }
+}

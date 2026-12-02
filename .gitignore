@@ -1,0 +1,16 @@
+node_modules/
+dist/
+dist-ssr/
+worker/dist/
+worker/.wrangler/
+*.local
+.env
+.env.*
+!.env.example
+.dev.vars
+worker/.dev.vars
+*.log
+.DS_Store
+.idea/
+coverage/
+.vite/
